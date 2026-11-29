@@ -489,7 +489,7 @@ export class LandingPage extends PageBase {
         <div class="la-legend la-approach-legend">
           <span class="la-key"><i class="la-key-bar"></i>Condition met</span>
           <span class="la-key"><i class="la-key-bar la-key-bar-off"></i>Not met</span>
-          ${hasPath ? '<span class="la-key"><i class="la-key-band"></i>Within ${STABLE.dots} dots</span>' : ''}
+          ${hasPath ? `<span class="la-key"><i class="la-key-band"></i>Within ${STABLE.dots} dots</span>` : ''}
           ${a.stableFt !== null ? '<span class="la-key"><i class="la-key-stable"></i>Stable from here down</span>' : ''}
         </div>
       </div>
