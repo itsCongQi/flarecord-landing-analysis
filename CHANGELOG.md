@@ -2,6 +2,13 @@
 
 What changed in each release of Flarecord. The newest release is first.
 
+## 0.2.1
+
+### Fixed
+
+- The legend under the approach graph showed `${STABLE.dots}` instead of the number. It now reads
+  "Within 1.5 dots".
+
 ## 0.2.0
 
 To update, close the simulator, delete the old `flarecord-landing-monitor` folder from Community
