@@ -122,7 +122,12 @@ export class RecordLog<S extends Logged, T> {
   }
 
   private readIndex(): S[] {
-    return RecordLog.readIndexFrom(this.store, this.ns) as S[];
+    return (RecordLog.readIndexFrom(this.store, this.ns) as S[]).map((s) => this.upgrade(s));
+  }
+
+  /** Brings a record saved by an earlier version up to date as it is read. */
+  protected upgrade(s: S): S {
+    return s;
   }
 
   static readIndexFrom(store: KeyValueStore, ns = ''): Logged[] {

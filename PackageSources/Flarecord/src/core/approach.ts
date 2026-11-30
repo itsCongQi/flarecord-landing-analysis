@@ -14,11 +14,21 @@
  *   lateral   the angle off the centreline seen from a point 1,000 ft beyond the far end of the
  *             runway, where a localizer aerial stands. Full scale (two dots) is 350 ft either side
  *             at the threshold, the way a localizer is set up, kept between 1.5 and 3 degrees.
+ * Deviation is shown for information only. It is not one of the stable-approach conditions,
+ * because an offset localizer, a steep or non-standard path or a circling approach can be flown
+ * stable by every real-world standard while being far off the extended centreline or 3.0 degrees.
  */
 import { runwayRelative } from './geo.ts';
 import type { ApproachSummary, ApproachTrace, ConditionKey, ConditionResult, RunwayEnd, Sample } from './types.ts';
 
-export const CONDITIONS: ConditionKey[] = ['config', 'speed', 'sink', 'glidepath', 'localizer', 'bank'];
+/** The conditions that make an approach stable, in the order they are shown. */
+export const CONDITIONS: ConditionKey[] = ['config', 'speed', 'sink', 'bank'];
+
+/**
+ * The bit each condition has in ApproachTrace.met. Fixed, so traces recorded when glidepath and
+ * localizer were still conditions (0.2.0 and 0.2.1, bits 3 and 4) are read the same way.
+ */
+export const CONDITION_BIT: Record<ConditionKey, number> = { config: 0, speed: 1, sink: 2, glidepath: 3, localizer: 4, bank: 5 };
 
 export const STABLE = {
   /** Speed may be this much above or below the speed flown at 50 ft, kt. */
@@ -26,8 +36,6 @@ export const STABLE = {
   speedBelowKt: 5,
   /** Greatest sink rate, fpm. */
   sinkFpm: 1000,
-  /** Greatest glidepath and lateral deviation, dots. */
-  dots: 1.5,
   /** Greatest bank, degrees. */
   bankDeg: 7,
   /** A condition left for less than this long still counts as met, seconds. */
@@ -153,44 +161,23 @@ export function analyzeApproach(approach: Sample[], contact: Sample, runway: Run
     const rel = runway ? runwayRelative(runway, s.lat, s.lon) : null;
     const gs = rel ? glidepathDots(rel.along, h, path.deg) : null;
     const loc = rel && runway ? localizerDots(runway, rel.along, rel.cross) : null;
-    const ok: Record<ConditionKey, boolean> = {
+    const ok: Partial<Record<ConditionKey, boolean>> = {
       config: hasConfig && s.gearDown === true && s.flaps === landingFlaps,
       speed: s.ias <= refIas + STABLE.speedAboveKt && s.ias >= refIas - STABLE.speedBelowKt,
       sink: s.vs >= -STABLE.sinkFpm,
-      glidepath: gs !== null && Math.abs(gs) <= STABLE.dots,
-      localizer: loc !== null && Math.abs(loc) <= STABLE.dots,
       bank: Math.abs(s.bank) <= STABLE.bankDeg,
     };
     let met = 0;
-    CONDITIONS.forEach((k, n) => {
-      if (ok[k]) met |= 1 << n;
-    });
+    for (const k of CONDITIONS) if (ok[k]) met |= 1 << CONDITION_BIT[k];
     return { s, h, gs, loc, along: rel ? rel.along : null, met };
   });
 
-  const measured = (k: ConditionKey) => (k === 'config' ? hasConfig : k === 'glidepath' || k === 'localizer' ? runway !== null : true);
-  const conditions: ConditionResult[] = CONDITIONS.map((key, n) => {
-    if (!measured(key)) return { key, measured: false, fromFt: null, top: false };
-    const held = heldFrom(pts, 1 << n, topFt);
+  const conditions: ConditionResult[] = CONDITIONS.map((key) => {
+    if (key === 'config' && !hasConfig) return { key, measured: false, fromFt: null, top: false };
+    const held = heldFrom(pts, 1 << CONDITION_BIT[key], topFt);
     return { key, measured: true, fromFt: held.fromFt === null ? null : Math.round(held.fromFt), top: held.top };
   });
-
-  // Stable from the lowest of the heights the conditions were met from.
-  const judged = conditions.filter((c) => c.measured);
-  let stableFt: number | null = null;
-  let last: ConditionKey | null = null;
-  if (judged.length > 0 && judged.every((c) => c.fromFt !== null)) {
-    for (const c of judged) {
-      if (stableFt === null || (c.fromFt as number) < stableFt) {
-        stableFt = c.fromFt;
-        last = c.key;
-      }
-    }
-  } else {
-    last = judged.find((c) => c.fromFt === null)?.key ?? null;
-  }
-  const stableAtTop = stableFt !== null && judged.every((c) => c.top);
-  if (stableAtTop) last = null;
+  const { stableFt, stableAtTop, last } = stableFrom(conditions);
 
   let gsAbove: number | null = null;
   let gsBelow: number | null = null;
@@ -222,7 +209,7 @@ export function analyzeApproach(approach: Sample[], contact: Sample, runway: Run
 
   const summary: ApproachSummary = {
     topFt: Math.round(topFt),
-    stableFt: stableFt === null ? null : Math.round(stableFt),
+    stableFt,
     stableAtTop,
     last,
     conditions,
@@ -261,6 +248,39 @@ export function analyzeApproach(approach: Sample[], contact: Sample, runway: Run
     tr.met.push(p.met);
   });
   return { summary, trace: tr };
+}
+
+/**
+ * The height the approach was stable from: the lowest of the heights the measured conditions were
+ * met from. Only the conditions in CONDITIONS count; others in the list are ignored.
+ */
+function stableFrom(conditions: readonly ConditionResult[]): Pick<ApproachSummary, 'stableFt' | 'stableAtTop' | 'last'> {
+  const judged = conditions.filter((c) => c.measured && CONDITIONS.includes(c.key));
+  let stableFt: number | null = null;
+  let last: ConditionKey | null = null;
+  if (judged.length > 0 && judged.every((c) => c.fromFt !== null)) {
+    for (const c of judged) {
+      if (stableFt === null || (c.fromFt as number) < stableFt) {
+        stableFt = c.fromFt;
+        last = c.key;
+      }
+    }
+  } else {
+    last = judged.find((c) => c.fromFt === null)?.key ?? null;
+  }
+  const stableAtTop = stableFt !== null && judged.every((c) => c.top);
+  return { stableFt: stableFt === null ? null : Math.round(stableFt), stableAtTop, last: stableAtTop ? null : last };
+}
+
+/**
+ * A landing recorded by 0.2.0 or 0.2.1 counted glidepath and localizer deviation as conditions.
+ * This drops them and works the stable height out again from the conditions that are left, so
+ * older landings read the same way as new ones. A summary without them comes back unchanged.
+ */
+export function withCurrentConditions(a: ApproachSummary): ApproachSummary {
+  if (!Array.isArray(a.conditions) || a.conditions.every((c) => CONDITIONS.includes(c.key))) return a;
+  const conditions = a.conditions.filter((c) => CONDITIONS.includes(c.key));
+  return { ...a, conditions, ...stableFrom(conditions) };
 }
 
 function roundOpt(v: number | null | undefined): number | null {

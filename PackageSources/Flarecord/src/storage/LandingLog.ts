@@ -1,3 +1,4 @@
+import { withCurrentConditions } from '../core/approach.ts';
 import { summarize, type LandingStats } from '../core/summary.ts';
 import type { LandingSummary, LandingTrace, TakeoffSummary, TakeoffTrace } from '../core/types.ts';
 import { MemoryStore, RecordLog, type KeyValueStore } from './RecordLog.ts';
@@ -13,6 +14,11 @@ export class LandingLog extends RecordLog<LandingSummary, LandingTrace> {
     // The earlier log has to be in place before the index is read.
     LandingLog.migrateLegacy(store);
     super(store, '');
+  }
+
+  /** Landings from 0.2.0 and 0.2.1 counted glidepath and localizer deviation toward the stable height. */
+  protected upgrade(s: LandingSummary): LandingSummary {
+    return s.approach ? { ...s, approach: withCurrentConditions(s.approach) } : s;
   }
 
   /** Medians over the logged landings (touch-and-goes excluded). */
