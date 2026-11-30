@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzeApproach, glidepathDots, localizerDots, pathAngle } from '../PackageSources/Flarecord/src/core/approach.ts';
+import { analyzeApproach, glidepathDots, localizerDots, pathAngle, withCurrentConditions } from '../PackageSources/Flarecord/src/core/approach.ts';
 import { LandingDetector } from '../PackageSources/Flarecord/src/core/LandingDetector.ts';
 import { offsetLatLon } from '../PackageSources/Flarecord/src/core/geo.ts';
 import { LandingLog, MemoryStore } from '../PackageSources/Flarecord/src/storage/LandingLog.ts';
@@ -154,25 +154,40 @@ test('a condition left for under two seconds still counts, a longer one does not
   assert.equal(sl.last, 'bank');
 });
 
-test('glidepath and centreline are allowed one and a half dots', () => {
+test('glidepath and centreline deviation do not count toward stable', () => {
   // Metres right of the centreline that read as one dot at 850 ft on the 3 degree path.
   const dotM = 1 / localizerDots(RUNWAY, AIM_M - 850 / FT_PER_M / TAN3, 1);
-  const inBand = (h: number) => h < 900 && h > 800;
-  // 1.3 dots high and 1.3 dots right for a good while: inside the limit.
-  const inside = fly({ gsErr: (h) => (inBand(h) ? 1.3 * 0.35 : 0), cross: (h) => (inBand(h) ? 1.3 * dotM : 0) });
-  const si = analyzeApproach(inside.approach, inside.contact, RUNWAY)!.summary;
-  assert.equal(si.stableAtTop, true);
-  assert.equal(si.last, null);
+  // An offset or non-standard approach: 3 dots high and 3 dots right until 400 ft.
+  const off = fly({ gsErr: (h) => (h > 400 ? 3 * 0.35 : 0), cross: (h) => (h > 400 ? 3 * dotM : 0) });
+  const s = analyzeApproach(off.approach, off.contact, RUNWAY)!.summary;
+  assert.equal(s.stableAtTop, true);
+  assert.equal(s.last, null);
+  assert.deepEqual(s.conditions.map((c) => c.key), ['config', 'speed', 'sink', 'bank']);
+  assert.ok((s.gsMaxAbove as number) > 2.5, `still measured: ${s.gsMaxAbove}`);
+});
 
-  const high = fly({ gsErr: (h) => (inBand(h) ? 1.7 * 0.35 : 0) });
-  const sh = analyzeApproach(high.approach, high.contact, RUNWAY)!.summary;
-  near(sh.stableFt, 800, 10, 'stable once back within 1.5 dots of the glidepath');
-  assert.equal(sh.last, 'glidepath');
-
-  const wide = fly({ cross: (h) => (inBand(h) ? -1.7 * dotM : 0) });
-  const sw = analyzeApproach(wide.approach, wide.contact, RUNWAY)!.summary;
-  near(sw.stableFt, 800, 10, 'stable once back within 1.5 dots of the centreline');
-  assert.equal(sw.last, 'localizer');
+test('a landing from 0.2.0 or 0.2.1 is read without the glidepath and localizer conditions', () => {
+  const old = {
+    ...analyzeApproach(fly({}).approach, fly({}).contact, RUNWAY)!.summary,
+    stableFt: 600,
+    stableAtTop: false,
+    last: 'localizer' as const,
+    conditions: [
+      { key: 'config' as const, measured: true, fromFt: 1500, top: false },
+      { key: 'speed' as const, measured: true, fromFt: 2000, top: false },
+      { key: 'sink' as const, measured: true, fromFt: 3000, top: true },
+      { key: 'glidepath' as const, measured: true, fromFt: 900, top: false },
+      { key: 'localizer' as const, measured: true, fromFt: 600, top: false },
+      { key: 'bank' as const, measured: true, fromFt: 3000, top: true },
+    ],
+  };
+  const now = withCurrentConditions(old);
+  assert.equal(now.stableFt, 1500);
+  assert.equal(now.last, 'config');
+  assert.equal(now.stableAtTop, false);
+  assert.deepEqual(now.conditions.map((c) => c.key), ['config', 'speed', 'sink', 'bank']);
+  const current = analyzeApproach(fly({}).approach, fly({}).contact, RUNWAY)!.summary;
+  assert.equal(withCurrentConditions(current), current);
 });
 
 test('deviation maxima are taken between 1,000 ft and 100 ft, each side on its own', () => {
@@ -186,10 +201,7 @@ test('deviation maxima are taken between 1,000 ft and 100 ft, each side on its o
   near(a.summary.gsMaxBelow, 0.3, 0.03, 'below');
   assert.equal(a.summary.locMaxL, 0);
   assert.ok((a.summary.locMaxR as number) > 0.2 && (a.summary.locMaxR as number) < 0.5, `right ${a.summary.locMaxR}`);
-  const by = (k: string) => a.summary.conditions.find((c) => c.key === k)!;
-  near(by('glidepath').fromFt, 2000, 15, 'glidepath');
-  near(by('localizer').fromFt, 1500, 15, 'localizer');
-  assert.equal(a.summary.last, 'localizer');
+  assert.equal(a.summary.stableAtTop, true, 'deviation is not a condition');
 });
 
 test('not stable at 100 ft reads as no height, and names what was missing', () => {
@@ -199,11 +211,10 @@ test('not stable at 100 ft reads as no height, and names what was missing', () =
   assert.equal(s.last, 'sink');
 });
 
-test('without a runway the path conditions are not measured and the rest still are', () => {
+test('without a runway there is no deviation and the conditions are still measured', () => {
   const { approach, contact } = fly({ gear: (h) => h <= 1500 });
   const s = analyzeApproach(approach, contact, null)!.summary;
-  assert.equal(s.conditions.find((c) => c.key === 'glidepath')!.measured, false);
-  assert.equal(s.conditions.find((c) => c.key === 'localizer')!.measured, false);
+  assert.ok(s.conditions.every((c) => c.measured));
   assert.equal(s.gsMaxAbove, null);
   assert.equal(s.thresholdFt, null);
   near(s.stableFt, 1500, 15, 'stable');

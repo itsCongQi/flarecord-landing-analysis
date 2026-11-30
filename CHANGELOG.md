@@ -2,6 +2,20 @@
 
 What changed in each release of Flarecord. The newest release is first.
 
+## Unreleased
+
+### Changed
+
+- **Glidepath and localizer deviation no longer count toward a stable approach.** An offset
+  localizer, a steep or non-standard glidepath or a circling approach (KASE, for one) was marked
+  unstable even when it was flown stable by real-world standards. Stable now means gear down and
+  landing flap set, speed within +10/-5 kt of the speed at 50 ft, sink no more than 1,000 fpm and
+  bank no more than 7°. The G/S (or PATH) and LOC deviation lanes are still drawn on the Approach
+  view, and the maxima are still listed, for information. The 1.5-dot band and its legend entry
+  are gone.
+- Landings recorded by 0.2.0 and 0.2.1 are shown the same way: their stable height is worked out
+  again without the glidepath and localizer conditions when the log is read.
+
 ## 0.2.1
 
 ### Fixed

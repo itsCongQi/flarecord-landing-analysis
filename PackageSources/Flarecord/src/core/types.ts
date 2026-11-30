@@ -155,12 +155,15 @@ export interface LandingSummary {
   gearContact?: { left: number | null; right: number | null; nose: number | null };
 }
 
-/** The conditions that together make an approach stable, in the order they are shown. */
+/**
+ * Stable-approach conditions. 'glidepath' and 'localizer' were conditions in 0.2.0 and 0.2.1 and
+ * are only found in landings recorded then; CONDITIONS in core/approach lists the ones that count.
+ */
 export type ConditionKey = 'config' | 'speed' | 'sink' | 'glidepath' | 'localizer' | 'bank';
 
 export interface ConditionResult {
   key: ConditionKey;
-  /** False when it could not be measured (path conditions without a matched runway). */
+  /** False when it could not be measured (configuration without gear and flap readings). */
   measured: boolean;
   /** Height above the runway from which it stayed met down to 100 ft, feet. Null when it was not met at 100 ft. */
   fromFt: number | null;
@@ -214,7 +217,7 @@ export interface ApproachTrace {
   gear: number[];
   /** Distance to the landing threshold, metres (positive on the approach). Null without a runway. */
   dist: (number | null)[];
-  /** Conditions met at this point: bit n is condition n in the order of ConditionKey. */
+  /** Conditions met at this point, one bit each as CONDITION_BIT in core/approach gives. */
   met: number[];
 }
 

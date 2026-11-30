@@ -34,8 +34,9 @@ was doing at each height on the way in.
 - **Approach view.** The same landing from 3,000 ft down: the height the approach was stable
   from, which condition was met last, deviation from the glidepath and the centreline in dots,
   and engine power. Stable means gear and landing flap set, speed within +10/-5 kt, sink no more
-  than 1,000 fpm, within 1.5 dots of the glidepath and the centreline, and bank no more than 7°.
-  It works on any runway, with or without an ILS tuned.
+  than 1,000 fpm and bank no more than 7°. Glidepath and centreline deviation are shown but not
+  counted, so offset, steep and circling approaches are not marked unstable for them. It works on
+  any runway, with or without an ILS tuned.
 - **Second by second.** The five seconds either side of touchdown as a table, with which wheel
   touched first.
 - **Rollout view.** Your track after touchdown over a plain runway seen from above, to show how

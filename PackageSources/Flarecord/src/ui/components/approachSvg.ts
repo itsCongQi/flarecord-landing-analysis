@@ -1,10 +1,10 @@
 /**
  * The Approach view's drawing: which stable-approach condition was met from what height, with the
- * glidepath deviation, the lateral deviation and engine power below it, all on one height axis
+ * glidepath deviation, the lateral deviation and engine power below it (shown, not conditions), all on one height axis
  * that runs from the top of the recorded approach on the left down to the runway on the right.
  * A string of SVG, like the other charts.
  */
-import { CONDITIONS, CONDITION_LABEL, STABLE } from '../../core/approach';
+import { CONDITIONS, CONDITION_BIT, CONDITION_LABEL, STABLE } from '../../core/approach';
 import type { ApproachSummary, ApproachTrace, PowerKind } from '../../core/types';
 import { group, type Units } from '../../core/units';
 import { niceStep } from './chartSvg';
@@ -122,7 +122,7 @@ export function approachSvg(o: ApproachSvgOptions): string {
     for (let i = 0; i < tr.h.length - 1; i++) {
       const a0 = Math.min(floorX, x(tr.h[i]));
       const a1 = Math.min(floorX, x(tr.h[i + 1]));
-      if (tr.met[i] & (1 << n) && a1 > a0) {
+      if (tr.met[i] & (1 << CONDITION_BIT[key]) && a1 > a0) {
         if (from === null) from = a0;
         if (i === tr.h.length - 2) flush(a1);
       } else if (from !== null) {
@@ -137,13 +137,12 @@ export function approachSvg(o: ApproachSvgOptions): string {
   const dots: string[] = [];
   const ci = o.cursorFt !== null ? approachIndexAt(tr, o.cursorFt) : -1;
   let k = 0;
-  const drawLane = (title: string, sub: string, values: (number | null)[], lo: number, hi: number, ticks: { v: number; label: string }[], band: boolean) => {
+  const drawLane = (title: string, sub: string, values: (number | null)[], lo: number, hi: number, ticks: { v: number; label: string }[]) => {
     const y0 = lanesTop + k * (lane + gap);
     k++;
     const y = (v: number) => y0 + (1 - (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo)) * lane;
     p.push(`<text x="0" y="${y0 + lane / 2}" class="la-lane-label">${title}</text>`);
     p.push(`<text x="0" y="${y0 + lane / 2 + 14}" class="la-axis">${sub}</text>`);
-    if (band) p.push(`<rect x="${padL}" y="${y(STABLE.dots).toFixed(1)}" width="${w}" height="${(y(-STABLE.dots) - y(STABLE.dots)).toFixed(1)}" fill="${LINE}" opacity="0.09"/>`);
     for (const t of ticks) {
       const yy = y(t.v).toFixed(1);
       p.push(`<line x1="${padL}" x2="${padL + w}" y1="${yy}" y2="${yy}" class="la-grid"/>`);
@@ -164,9 +163,9 @@ export function approachSvg(o: ApproachSvgOptions): string {
   };
   if (hasPath) {
     const edge = DOTS + 0.15;
-    drawLane(`${a.ilsPath ? 'G/S' : 'PATH'} DEVIATION`, 'dots, above +', tr.gs, -edge, edge, [{ v: DOTS, label: `+${DOTS}` }, { v: 0, label: '0' }, { v: -DOTS, label: `-${DOTS}` }], true);
+    drawLane(`${a.ilsPath ? 'G/S' : 'PATH'} DEVIATION`, 'dots, above +', tr.gs, -edge, edge, [{ v: DOTS, label: `+${DOTS}` }, { v: 0, label: '0' }, { v: -DOTS, label: `-${DOTS}` }]);
     // Seen from above with the aircraft flying to the right: left of the centreline is up.
-    drawLane('LOC DEVIATION', 'dots, top-down view', tr.loc.map((v) => (v === null ? null : -v)), -edge, edge, [{ v: DOTS, label: `${DOTS} L` }, { v: 0, label: '0' }, { v: -DOTS, label: `${DOTS} R` }], true);
+    drawLane('LOC DEVIATION', 'dots, top-down view', tr.loc.map((v) => (v === null ? null : -v)), -edge, edge, [{ v: DOTS, label: `${DOTS} L` }, { v: 0, label: '0' }, { v: -DOTS, label: `${DOTS} R` }]);
   }
   if (hasPower) {
     const vals = tr.power.filter((v): v is number => v !== null);
@@ -178,7 +177,7 @@ export function approachSvg(o: ApproachSvgOptions): string {
     hi = Math.ceil(hi / st - 1e-9) * st;
     const ticks: { v: number; label: string }[] = [];
     for (let v = lo; v <= hi + st * 1e-6; v += st) ticks.push({ v, label: group(v) });
-    drawLane(o.powerKind === 'rpm' ? 'RPM' : 'N1', o.powerKind === 'rpm' ? 'engine average' : '%, engine average', tr.power, lo, hi, ticks, false);
+    drawLane(o.powerKind === 'rpm' ? 'RPM' : 'N1', o.powerKind === 'rpm' ? 'engine average' : '%, engine average', tr.power, lo, hi, ticks);
   }
 
   // The height the approach was stable from runs through everything.
